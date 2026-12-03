@@ -11,40 +11,46 @@ const app = express();
 
 app.set("trust proxy", 1);
 
-const allowedOrigins = (process.env.CLIENT_URL || process.env.FRONTEND_URL || "")
+const isProduction =
+    process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
+
+const defaultAllowedOrigins = ["https://web-scraper-mern.vercel.app"];
+if (!isProduction) {
+    defaultAllowedOrigins.push("http://localhost:5173");
+}
+
+const envOrigins = (
+    process.env.CLIENT_URL ||
+    process.env.FRONTEND_URL ||
+    process.env.CORS_ORIGIN ||
+    ""
+)
     .split(",")
     .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
-const isProduction =
-    process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
+const allowedOrigins = Array.from(new Set([...defaultAllowedOrigins, ...envOrigins]));
 
-app.use(
-    cors({
-        origin: (origin, callback) => {
-            if (!origin) {
-                return callback(null, true);
-            }
-            const normalizedOrigin = origin.replace(/\/+$/, "");
-            if (allowedOrigins.length > 0) {
-                if (allowedOrigins.includes(normalizedOrigin)) {
-                    return callback(null, true);
-                }
-                const corsError = new Error("Origin not allowed by CORS");
-                corsError.statusCode = 403;
-                return callback(corsError);
-            }
-            if (!isProduction) {
-                return callback(null, true);
-            }
-            const corsError = new Error("CORS origin is not configured for production");
-            corsError.statusCode = 403;
-            return callback(corsError);
-        },
-        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allowedHeaders: ["Content-Type", "Authorization"]
-    })
-);
+const corsOptions = {
+    origin: (origin, callback) => {
+        if (!origin) {
+            return callback(null, true);
+        }
+        const normalizedOrigin = origin.replace(/\/+$/, "");
+        if (allowedOrigins.includes(normalizedOrigin)) {
+            return callback(null, true);
+        }
+        const corsError = new Error("Origin not allowed by CORS");
+        corsError.statusCode = 403;
+        return callback(corsError);
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204
+};
+
+app.use(cors(corsOptions));
+app.options("/{*splat}", cors(corsOptions));
 
 app.use(express.json({ limit: "1mb" }));
 
